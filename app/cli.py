@@ -1,0 +1,62 @@
+import threading
+import typer
+from typing import Optional, List
+from enum import IntEnum
+
+from app.application.workers.processor import WebhookProcessor
+from app.application.workers.cleaner import WebhookCleaner
+
+app = typer.Typer(help = "CLI do zarządzania workerami mikroserwisu Webhooków.")
+
+class MenuOption(IntEnum):
+    PROCESSOR = 1
+    CLEANER = 2
+    BOTH = 3
+
+def start_processor() -> threading.Thread:
+    """Tworzy i uruchamia wątek procesora."""
+    processor = WebhookProcessor()
+    # daemon=True pozwala na ubicie wątku przez system, gdy główny CLI zakończy pracę
+    thread = threading.Thread(target=processor.run, name="ProcessorThread", daemon=True)
+    thread.start()
+    return thread
+
+def start_cleaner() -> threading.Thread:
+    """Tworzy i uruchamia wątek cleanera."""
+    cleaner = WebhookCleaner()
+    thread = threading.Thread(target=cleaner.run, name="CleanerThread", daemon=True)
+    thread.start()
+    return thread
+
+@app.command()
+def menu(option: Optional[MenuOption] = None):
+
+    if not option:
+        typer.echo("Aby uruchomić processor wciśnij 1.")
+        typer.echo("Aby uruchomić cleaner wciśnij 2.")
+        typer.echo("Aby uruchomić oba wciśnij 3.")
+        option = typer.prompt("> ", type=MenuOption)
+
+    active_threads: List[threading.Thread] = []
+
+    if option in (MenuOption.PROCESSOR, MenuOption.BOTH):
+        typer.echo("Uruchamiam processor.")
+        #uruchom processor
+        active_threads.append(start_processor())
+    
+    if option in (MenuOption.CLEANER, MenuOption.BOTH):
+        typer.echo("Uruchamiam cleaner.")
+        #uruchom cleaner
+        active_threads.append(start_cleaner())
+
+    if active_threads:
+        typer.echo("System działa. Naciśnij Ctrl+C, aby zakończyć.")
+        try:
+            for thread in active_threads:
+                # join() blokuje główny wątek do czasu zakończenia wątku pobocznego
+                thread.join()
+        except KeyboardInterrupt:
+            typer.echo("\nOtrzymano sygnał przerwania. Zamykanie...")
+
+if __name__ == "__main__":
+    app()
