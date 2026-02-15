@@ -13,9 +13,7 @@ class WebhookCleaner:
         self.interval_seconds = settings.CLEANER_INTERVAL_HOURS * 3600
         self.retention_days = settings.CLEAN_OLD_DATA_DAYS
 
-    # dodatkowe parametry wymagane przez OS.
-    # "_" jest konwencją sygnalizującą, że nie będą używane
-    def stop(self, _signum, _frame):
+    def stop(self):
         """Zatrzymuje pętlę cleanera."""
         self.running = False
 
@@ -33,7 +31,7 @@ class WebhookCleaner:
             deleted_count = (
                 db.query(WebhookORM)
                 .filter(WebhookORM.created_at < threshold,
-                        WebhookORM.status.in_([WebhookStatus.COMPLETED, WebhookStatus.FAILED]))
+                        WebhookORM.status_id.in_([WebhookStatus.COMPLETED.value, WebhookStatus.FAILED.value]))
                 .delete(synchronize_session=False)
             )
             db.commit()

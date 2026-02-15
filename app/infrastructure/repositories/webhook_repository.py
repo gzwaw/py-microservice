@@ -9,8 +9,7 @@ class WebhookRepository:
     def __init__(self, session: Session):
         self.session = session
 
-    def get_all(self) -> List[WebhookORM]:
-        # joinedload wymusza pobranie statusu w jednym zapytaniu (Eager Loading)
+    def get_all(self) -> List[WebhookORM]:        
         # w środowisku produkcyjnym, przy wysokim obciążeniu, należałoby tu dodać
         # stronnicowanie, ale do testowania wystarczy
         return self.session.query(WebhookORM).all()

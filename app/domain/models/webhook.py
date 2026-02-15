@@ -1,14 +1,14 @@
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from enum import Enum
+from enum import IntEnum
 from typing import Any, Optional
 
-class WebhookStatus(str, Enum):
+class WebhookStatus(IntEnum):
     """Definiuje dozwolone stany procesowania webhooka."""
-    PENDING = "PENDING"
-    PROCESSING = "PROCESSING"
-    COMPLETED = "COMPLETED"
-    FAILED = "FAILED"
+    PENDING = 1
+    PROCESSING = 2
+    COMPLETED = 3
+    FAILED = 4
 
 @dataclass
 class Webhook:

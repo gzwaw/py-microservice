@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
+from typing import Any, Dict
 
 from sqlalchemy import Column, Integer, String, DateTime, JSON, ForeignKey
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.infrastructure.database import Base
     
@@ -20,22 +21,34 @@ class WebhookORM(Base):
     """
     __tablename__ = "webhooks"
 
-    id = Column(Integer, primary_key = True, index = True)
+    # id = Column(Integer, primary_key = True, index = True)
+    id: Mapped[int] = mapped_column(primary_key=True)
+
     # To jest Twoje ID przychodzące z requesta
-    external_id = Column(String, unique = True, index = True, nullable = False)
-    event_type = Column(String, nullable = False)
-    payload = Column(JSON, nullable = False)
+    external_id: Mapped[str] = mapped_column(String, unique=True, index=True, nullable=False)
+
+    # produkcyjnie event_type byłby pewnie oddzielną tabelą
+    event_type: Mapped[str] = mapped_column(String, nullable=False)
+
+    # payload przyjmujemy jako json, bo nie robimy z nim nic w ćwiczeniu
+    payload: Mapped[Dict[str, Any]] = mapped_column(JSON, nullable=False)
     
     # Daty procesowe
-    created_at = Column(
+    created_at: Mapped[datetime] = mapped_column(
         DateTime, 
-        default = lambda: datetime.now(timezone.utc)
+        insert_default=lambda: datetime.now(timezone.utc)
     )
-    modified_at = Column(
+    modified_at: Mapped[datetime | None] = mapped_column(
         DateTime, 
-        onupdate = lambda: datetime.now(timezone.utc)
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=True
     )
     
     # Relacja do statusów
-    status_id = Column(Integer, ForeignKey("webhook_statuses.id"))
-    status = relationship("WebhookStatusORM")
+    status_id: Mapped[int] = mapped_column(ForeignKey("webhook_statuses.id"))
+
+    # "WebhookStatusORM" w cudzysłowie to odroczona referencja 
+    # (Forward reference) - pozwala uniknąć zależności cyklicznej
+    # Python będzie się spodziewał, że ta klasa będzie dostępna po
+    # wczytaniu wszystkich plików
+    status: Mapped["WebhookStatusORM"] = relationship("WebhookStatusORM")

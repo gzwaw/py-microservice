@@ -1,4 +1,5 @@
 import threading
+import time
 import typer
 from typing import Optional, List
 from enum import IntEnum
@@ -29,13 +30,14 @@ def start_cleaner() -> threading.Thread:
     return thread
 
 @app.command()
-def menu(option: Optional[MenuOption] = None):
+def menu(option: Optional[int] = None):
 
     if not option:
         typer.echo("Aby uruchomić processor wciśnij 1.")
         typer.echo("Aby uruchomić cleaner wciśnij 2.")
         typer.echo("Aby uruchomić oba wciśnij 3.")
-        option = typer.prompt("> ", type=MenuOption)
+        choice = typer.prompt("> ", type=int)
+        option = MenuOption(choice)
 
     active_threads: List[threading.Thread] = []
 
@@ -52,9 +54,8 @@ def menu(option: Optional[MenuOption] = None):
     if active_threads:
         typer.echo("System działa. Naciśnij Ctrl+C, aby zakończyć.")
         try:
-            for thread in active_threads:
-                # join() blokuje główny wątek do czasu zakończenia wątku pobocznego
-                thread.join()
+            while any(t.is_alive() for t in active_threads):
+                time.sleep(0.5) # Program co pół sekundy sprawdza, czy żyje
         except KeyboardInterrupt:
             typer.echo("\nOtrzymano sygnał przerwania. Zamykanie...")
 
