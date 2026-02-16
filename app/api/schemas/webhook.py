@@ -8,9 +8,10 @@ class WebhookRequest(BaseModel):
     event_type: str
     payload: dict[str, Any]
 
+
 class WebhookResponse(BaseModel):
     # mapuje external_id z bazy na idempotency_key w response
-    idempotency_key: str = Field(validation_alias = "external_id")
+    idempotency_key: str = Field(validation_alias="external_id")
     event_type: str
     payload: dict[str, Any]
     status: str

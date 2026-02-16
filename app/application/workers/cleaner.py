@@ -30,8 +30,13 @@ class WebhookCleaner:
             # Usuwamy stare rekordy (zarówno SUCCESS jak i FAILED)
             deleted_count = (
                 db.query(WebhookORM)
-                .filter(WebhookORM.created_at < threshold,
-                        WebhookORM.status_id.in_([WebhookStatus.COMPLETED.value, WebhookStatus.FAILED.value]))
+                .filter(
+                    WebhookORM.created_at < threshold,
+                    WebhookORM.status_id.in_([
+                        WebhookStatus.COMPLETED.value, 
+                        WebhookStatus.FAILED.value
+                    ])
+                )
                 .delete(synchronize_session=False)
             )
             db.commit()

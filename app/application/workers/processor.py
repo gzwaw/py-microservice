@@ -1,9 +1,12 @@
+from datetime import datetime, timezone
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 from typing import Any, List, cast
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from app.application.services.webhook_service import WebhookService
 from app.domain.models.webhook import WebhookStatus
 from app.infrastructure.config import settings
 from app.infrastructure.database import SessionLocal
@@ -28,60 +31,60 @@ class WebhookProcessor:
 
 
     def get_next_batch(self) -> List[int]:
-        """
-        Pobiera ID rekordów PENDING i rezerwuje je, zmieniając status na PROCESSING.
-        """
-        db: Session = SessionLocal()
-        try:
-            # Wyszukuję rekordy oczekujące na przetworzenie
-            batch = (
-                db.query(WebhookORM)
-                .filter(WebhookORM.status_id == WebhookStatus.PENDING.value)
-                .limit(settings.WORKER_BATCH_SIZE)
-                .all()
-            )
+        """Pobiera rekordy i rezerwuje ich status."""
+        with SessionLocal() as db:
+            try:
+                now = datetime.now(timezone.utc)
+                
+                batch = (
+                    db.query(WebhookORM)
+                    .filter(
+                        WebhookORM.status_id == WebhookStatus.PENDING.value,
+                        # or_ - mechanizm z SqlAlchemy, bo napisanie tu cond1 | cond2 powoduje
+                        # że Ruff i Pylance biją się o składnię
+                        or_(
+                            WebhookORM.next_attempt_at.is_(None),
+                            WebhookORM.next_attempt_at <= now
+                        )
+                    )
+                    .limit(settings.WORKER_BATCH_SIZE)
+                    .with_for_update()  # Blokada rekordów, by inne procesy ich nie ruszyły
+                    .all()
+                )
 
-            if not batch:
+                if not batch:
+                    return []
+
+                ids = [w.id for w in batch]
+
+                # AKTUALIZACJA statusu
+                for webhook in batch:
+                    webhook.status_id = WebhookStatus.PROCESSING.value
+                
+                db.commit()
+                
+                return ids
+                
+            except Exception as e:
+                db.rollback()
+                print(f"Błąd podczas rezerwacji paczki: {e}")
                 return []
             
-            batch_ids = [item.id for item in batch]
-            
-            # Zmiana statusów w bazie na PROCESSING
-            (
-                db.query(WebhookORM)
-                .filter(WebhookORM.id.in_(batch_ids))
-                .update(
-                    {"status_id": WebhookStatus.PROCESSING.value},
-                    synchronize_session=False # nie aktualizuj obiektów w pamięci
-                )
-            )
-            
-            db.commit()
-            return batch_ids
-
-        except Exception as e:
-            db.rollback()
-            print(f"Błąd podczas pobierania paczki: {e}")
-            return []
-        finally:
-            db.close()
-
 
     def run(self):
         """Główna pętla Procesora."""
-        print(f"Processor uruchomiony (wątki: {settings.WORKER_MAX_THREADS})")
+        print(f"Processor uruchomiony (wątki: {settings.WORKER_MAX_THREADS})")        
         
         while self.running:
-            # Pobierz paczkę zarezerwowanych ID
+            # Pobieramy ID, otwierając na chwilę sesję wewnątrz tej metody
             ids = self.get_next_batch()
 
-            print(f"pobrano {len(ids)} rekordów")
+            print(f"Pobrano {len(ids)} rekordów")
 
             if not ids:
                 time.sleep(settings.WORKER_SLEEP_TIME)
                 continue
 
-            # Rozdziel robotę do puli wątków
             for webhook_id in ids:
                 self.executor.submit(self._process_single_webhook, webhook_id)
 
@@ -91,41 +94,41 @@ class WebhookProcessor:
     # nie może wędrować pomiędzy wątkami - DetachedInstanceError
     def _process_single_webhook(self, webhook_id: int):
         
-        start_msg = f"Rozpoczynam procesowanie webhooka {webhook_id}..."
+        start_msg = f"Rozpoczynam procesowanie webhooka {webhook_id}"
+        webhook_key = "??"
         status_text = "??"
 
-        # Każdy wątek otwiera własne połączenie
-        db: Session = SessionLocal()
-        try:
-            webhook = (
-                db.query(WebhookORM)
-                  .filter(WebhookORM.id == webhook_id)
-                  .first() 
-            )
-
-            if not webhook:
-                status_text = "NOT WEBHOOK"
-                return
+        with SessionLocal() as db:
+            service = WebhookService(db)
             
             try:
-                webhook.status_id = WebhookStatus.PROCESSING.value
+                webhook = service.get_by_id(webhook_id)
+
+                if not webhook:
+                    status_text = "NOT WEBHOOK"
+                    return
+                
+                webhook_key = webhook.external_id
+
+                try:
+                    service.update_webhook_status(webhook_id, WebhookStatus.PROCESSING)
+                    
+                    # zaślepka udająca przetwarzanie webhooka
+                    time.sleep(5)
+                    status_text = "OK"
+
+                    service.update_webhook_status(webhook_id, WebhookStatus.COMPLETED)
+                    
+                except Exception:
+                    service.mark_as_failed(webhook_id)
+                    status_text = "EXCEPTION"
+
                 db.commit()
-                
-                # zaślepka udająca przetwarzanie webhooka
-                time.sleep(5)
-                status_text = "OK"
-                webhook.status_id = WebhookStatus.COMPLETED.value
-                
-            except Exception:
-                webhook.status_id = WebhookStatus.FAILED.value
-                status_text = "EXCEPTION"
 
-            db.commit()
-
-        except Exception as e:
-            db.rollback()
-            status_text = "DB_FAIL"
-            print(f"Błąd krytyczny wątku dla ID {webhook_id}: {e}")
-        finally:
-            db.close()
-            print(f"{start_msg} {status_text}")
+            except Exception as e:
+                db.rollback()
+                status_text = "DB_FAIL"
+                print(f"Błąd krytyczny wątku dla ID {webhook_id}: {e}")
+            finally:
+                db.close()
+                print(f"{start_msg}... key: {webhook_key}... {status_text}")

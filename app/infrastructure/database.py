@@ -1,8 +1,12 @@
-# app/infrastructure/database.py
+import os
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 
-SQLALCHEMY_DATABASE_URL = "sqlite:///./data/sql_app.db"
+SQLALCHEMY_DATABASE_URL = os.getenv(
+    "DATABASE_URL", 
+    "sqlite:////app/data/webhooks.db"
+)
 
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
@@ -25,7 +29,10 @@ def seed_statuses(db):
     from app.domain.models.webhook import WebhookStatus
     
     for status_enum in WebhookStatus:
-        exists = db.query(WebhookStatusORM).filter_by(name=status_enum.value).first()
+        exists = (
+            db.query(WebhookStatusORM)
+            .filter_by(name=status_enum.value)
+            .first())
         if not exists:
             db.add(WebhookStatusORM(name=status_enum.value))
     db.commit()

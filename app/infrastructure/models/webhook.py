@@ -7,25 +7,21 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.infrastructure.database import Base
     
 class WebhookStatusORM(Base):
-    """Tabela słownikowa statusów (Lookup Table)."""
     __tablename__ = "webhook_statuses"
 
-    id = Column(Integer, primary_key = True, index = True)
-    name = Column(String, unique = True, nullable = False)
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, unique=True, nullable=False)
 
 
 class WebhookORM(Base):
-    """
-    Główna tabela webhooków.
-    Zastosowano unikalny indeks na external_id dla zapewnienia idempotentności.
-    """
     __tablename__ = "webhooks"
 
     # id = Column(Integer, primary_key = True, index = True)
     id: Mapped[int] = mapped_column(primary_key=True)
 
     # To jest Twoje ID przychodzące z requesta
-    external_id: Mapped[str] = mapped_column(String, unique=True, index=True, nullable=False)
+    external_id: Mapped[str] = mapped_column(String, unique=True, 
+                                             index=True, nullable=False)
 
     # produkcyjnie event_type byłby pewnie oddzielną tabelą
     event_type: Mapped[str] = mapped_column(String, nullable=False)
@@ -33,6 +29,10 @@ class WebhookORM(Base):
     # payload przyjmujemy jako json, bo nie robimy z nim nic w ćwiczeniu
     payload: Mapped[Dict[str, Any]] = mapped_column(JSON, nullable=False)
     
+    retries_count: Mapped[int] = mapped_column(Integer, default=0, 
+                                               nullable=False)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+
     # Daty procesowe
     created_at: Mapped[datetime] = mapped_column(
         DateTime, 

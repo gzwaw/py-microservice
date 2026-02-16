@@ -1,0 +1,37 @@
+version: '3.8'
+
+services:
+  # inicjator bazy danych
+  db_init:
+    build: .
+    volumes:
+      - ./data:/app/data
+    environment:
+      - DATABASE_URL=sqlite:////app/data/webhooks.db
+      - PYTHONPATH=/app # Pozwala Pythonowi znaleźć moduł 'app'
+    command: python app/tests/debug.py
+
+  # Serwis API - dostępny z zewnątrz
+  api:
+    build: .
+    container_name: webhook_api
+    ports:
+      - "8000:8000" # Mapowanie PORT_HOSTA:PORT_KONTENERA
+    volumes:
+      - ./data:/app/data
+    environment:
+      - DATABASE_URL=sqlite:////app/data/webhooks.db
+      - PYTHONPATH=/app
+    restart: unless-stopped
+
+  # Serwis Procesora - działa w tle, nie potrzebuje portów
+  worker:
+    build: .
+    container_name: webhook_worker
+    volumes:
+      - ./data:/app/data
+    environment:
+      - DATABASE_URL=sqlite:////app/data/webhooks.db
+      - PYTHONPATH=/app
+    command: python app/cli.py run-processor
+    restart: unless-stopped
